@@ -9,6 +9,7 @@ import { land } from "./add.js";
 import { initLook, closeLook, coverHex } from "./look.js";
 import { hello, helloAction, greeting } from "./hello.js";
 import { initStats, openStats } from "./stats.js";
+import { buildBackup, restoreBackup } from "./backup.js";
 
 const bookEl = $("book"), hint = $("hint");
 const OPTIONS = { frame: false, transparent: true, hasShadow: false, dragHeight: 0,
@@ -371,21 +372,22 @@ async function backup(note) {
   if (!app.wins.length) return note("aún no hay nada que copiar");
   note("reuniendo tus logros\u2026");
   try {
-    const out = { app: "little-wins-artifact", version: 1, exported: new Date().toISOString(), wins: [] };
-    for (const w of app.wins) {
-      const b = await app.store.blob(w).catch(() => null);
-      out.wins.push({ createdAt: w.createdAt, kind: w.kind, text: w.text, image: b ? await dataUrl(b) : null });
-    }
-    const data = new Blob([JSON.stringify(out)], { type: "application/json" });
+    const data = await buildBackup(app.wins, (w) => app.store.blob(w), dataUrl);
+    const total = app.wins.length;
     const filename = `little-wins-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const dl = await Promise.race([downloads, wait(1500).then(() => null)]);
     if (dl) {
-      try { await dl.save({ filename, data }); return note(`copia hecha: ${out.wins.length} logros`); }
+      try { await dl.save({ filename, data }); return note(`copia hecha: ${total} logros`); }
       catch (e) { if (e?.code === "declined") return note("no se guardó"); }
+    }
+    const file = new File([data], filename, { type: data.type });
+    if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return note(`copia compartida: ${total} logros`); }
+      catch (e) { if (e?.name === "AbortError") return note("no se guardó"); }
     }
     const a = document.createElement("a");              // where the page may not save files itself
     a.href = URL.createObjectURL(data); a.download = filename; a.click();
-    note("si no apareció ningún archivo, esta vista no puede guardarlos: abre el diario en claude.ai para hacer la copia");
+    note("revisa tu carpeta de descargas para confirmar la copia");
   } catch (e) { note("no se pudo hacer la copia: " + (e.message || e)); }
 }
 function restore(note) {
@@ -395,15 +397,7 @@ function restore(note) {
     const file = input.files?.[0];
     if (!file) return;
     try {
-      const data = JSON.parse(await file.text());
-      if (data?.app !== "little-wins-artifact" || !Array.isArray(data.wins)) throw new Error("eso no es una copia de Little Wins");
-      let n = 0;
-      for (const w of data.wins) {
-        if (app.wins.some((x) => x.createdAt === w.createdAt && x.kind === w.kind && x.text === (w.text || ""))) continue;
-        await app.store.add({ kind: w.kind === "screenshot" ? "screenshot" : "note", text: String(w.text || "").slice(0, 2000),
-                              blob: w.image ? fromDataUrl(w.image) : null, createdAt: w.createdAt });
-        n++;
-      }
+      const n = await restoreBackup(await file.text(), app.wins, (entry) => app.store.add(entry), fromDataUrl);
       await loadWins();
       note(n ? `logros restaurados: ${n}` : "esos logros ya están aquí");
     } catch (e) { note("no se pudo restaurar: " + (e.message || e)); }
@@ -429,6 +423,7 @@ initZoom({
 initStats(() => app.wins);
 initLook({
   backup, restore, pickPictures,
+  write() { closeLook(); writeWin(); },
   stats() { openStats(); },
   count: () => app.wins.length,
   kept: () => (app.store.kind === "files" ? "irán a la Papelera." : "no se puede deshacer; haz antes una copia si los quieres conservar."),
@@ -566,6 +561,7 @@ async function lightUp() {
 }
 
 // ---------------------------------------------------------------- start
+navigator.storage?.persist?.().catch(() => {});        // ask the browser not to evict the diary
 addEventListener("lwa-storage-lost", () => say("este navegador no conservará los logros al cerrar la página", 0));
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch((error) => {

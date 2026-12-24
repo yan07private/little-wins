@@ -38,5 +38,5 @@ En pantallas pequeñas, los cuadros de animación del libro se reducen en memori
 ## A tener en cuenta
 - Los logros guardados en claude.ai no aparecen en local. Haz allí una copia («Aa» > hacer copia) y restáurala aquí.
 - Las funciones de app de escritorio dependen de claude.ai y no funcionan en local.
-- La letra Mansalva se carga de Google Fonts, así que necesita internet.
+- La letra Mansalva se obtiene de Google Fonts; el diario intenta guardarla para usarla sin conexión después de cargarla una vez con internet.
 - Editar estos archivos no cambia la versión de claude.ai.

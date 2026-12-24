@@ -100,7 +100,7 @@ function build(spread, side) {
   }
   el.append(win ? slot(win, first) : emptySlot(first));
   if (!pages.wins.length && spread === 0 && side === 1)
-    el.append(make("div", "firstline", "suelta una captura sobre el libro y quedará pegada aquí"));
+    el.append(make("div", "firstline", matchMedia("(pointer: coarse)").matches ? "toca el recuadro para pegar una foto" : "suelta una captura sobre el libro y quedará pegada aquí"));
   if (side === 1) el.append(make("div", "aa", "Aa"));
 
   el.dataset.spread = spread;

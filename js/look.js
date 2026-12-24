@@ -118,10 +118,11 @@ async function build() {
   const nm = make("input", "lname"); nm.maxLength = 40; nm.placeholder = "Diario de aisha y sus recuerdos"; nm.value = prefs.get("name", "");
   nm.onchange = () => { prefs.set("name", nm.value.trim()); api.renamed(); };
   const stats = make("button", "lopt", "ver estadísticas"); stats.onclick = () => api.stats();
-  const keep = [stats, make("button", "lopt", "añadir imágenes\u2026"), make("button", "lopt", "hacer copia"), make("button", "lopt", "restaurar")];
-  keep[1].onclick = () => api.pickPictures();
-  keep[2].onclick = () => api.backup(note);
-  keep[3].onclick = () => api.restore(note);
+  const write = make("button", "lopt", "escribir un logro"); write.onclick = () => api.write();
+  const keep = [write, stats, make("button", "lopt", "añadir imágenes\u2026"), make("button", "lopt", "hacer copia"), make("button", "lopt", "restaurar")];
+  keep[2].onclick = () => api.pickPictures();
+  keep[3].onclick = () => api.backup(note);
+  keep[4].onclick = () => api.restore(note);
   const clear = make("button", "lopt", "borrar todo\u2026"); keep.push(clear);
   clear.onclick = () => {                               // asked on the page itself, and only done on a plain yes
     const n = api.count();

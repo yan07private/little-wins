@@ -25,6 +25,22 @@ export async function toPng(blob) {
   return { png, width: c.width, height: c.height };
 }
 
+// Pictures kept in the browser: at most 1600 px, JPEG. A PNG that is already smaller stays as it is.
+export async function toPhoto(blob) {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);   // JPEG has no transparency
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  const jpg = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+  if (!jpg) throw new Error("no se pudo leer esa imagen");
+  const keep = k === 1 && /^image\/(png|jpeg|webp)$/.test(blob.type) && blob.size <= jpg.size;
+  return { png: keep ? blob : jpg, width: c.width, height: c.height };
+}
+
 function fresh(kind, text, size) {
   return { id: newId(), createdAt: new Date().toISOString(), kind, text: text || "", image: null,
            ...(size ? { width: size.width, height: size.height } : {}) };
@@ -141,7 +157,7 @@ export function browserStorage() {
       return rows.map(strip).sort(byDate);
     },
     async add({ kind, text, blob, createdAt }) {
-      const size = blob ? await toPng(blob) : null;
+      const size = blob ? await toPhoto(blob) : null;
       const w = fresh(kind, text, size);
       if (createdAt) w.createdAt = createdAt;
       if (size) { w.image = w.id + ".png"; blobs.set(w.id, size.png); urls.set(w.id, URL.createObjectURL(size.png)); }
@@ -157,7 +173,7 @@ export function browserStorage() {
       return w;
     },
     async replaceImage(w, blob) {
-      const size = await toPng(blob), image = w.image || `${w.id}.png`;
+      const size = await toPhoto(blob), image = w.image || `${w.id}.png`;
       const row = { ...w, image, width: size.width, height: size.height, blob: size.png };
       await tx("readwrite", (s) => (s ? s.put(row) : memory.set(w.id, row)));
       Object.assign(w, { image, width: size.width, height: size.height });

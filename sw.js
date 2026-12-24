@@ -1,10 +1,11 @@
-const CACHE = "little-wins-pwa-v7";
+const CACHE = "little-wins-pwa-v9";
 const CORE = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./css/app.css",
   "./js/add.js",
+  "./js/backup.js",
   "./js/app.js",
   "./js/book.js",
   "./js/hello.js",
@@ -29,10 +30,24 @@ const CORE = [
   ...Array.from({ length: 20 }, (_, i) => `./art/out/red-lift-${String(i).padStart(2, "0")}.webp`),
 ];
 
+const FONT_CSS = "https://fonts.googleapis.com/css2?family=Mansalva&display=swap";
+const FONT_HOSTS = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
+
+// The handwriting is saved for offline use. If Google Fonts cannot be reached, the diary still installs.
+async function saveFont(cache) {
+  try {
+    const res = await fetch(FONT_CSS);
+    if (!res.ok) return;
+    await cache.put(FONT_CSS, res.clone());
+    const urls = [...(await res.text()).matchAll(/url\((https:[^)]+)\)/g)].map((m) => m[1]);
+    await cache.addAll(urls);
+  } catch { /* the next online visit will try again */ }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(CORE))
+      .then(async (cache) => { await cache.addAll(CORE); await saveFont(cache); })
       .then(() => self.skipWaiting()),
   );
 });
@@ -50,7 +65,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" && request.method !== "HEAD") return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin && !FONT_HOSTS.includes(url.origin)) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
@@ -76,7 +91,7 @@ self.addEventListener("fetch", (event) => {
       return cached;
     }
     const response = await fetch(request);
-    if (request.method === "GET" && response.ok && response.type === "basic") {
+    if (request.method === "GET" && response.ok && (response.type === "basic" || response.type === "cors")) {
       const cache = await caches.open(CACHE);
       await cache.put(request, response.clone());
     }
