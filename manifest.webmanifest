@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Diario de aisha y sus recuerdos",
+  "short_name": "Diario Aisha",
+  "description": "Un diario personal para guardar tus buenos recuerdos.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8d6e3",
+  "theme_color": "#ef9fbd",
+  "icons": [
+    {
+      "src": "art/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "art/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

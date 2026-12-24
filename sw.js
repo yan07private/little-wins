@@ -1,0 +1,85 @@
+const CACHE = "little-wins-pwa-v7";
+const CORE = [
+  "./",
+  "./index.html",
+  "./manifest.webmanifest",
+  "./css/app.css",
+  "./js/add.js",
+  "./js/app.js",
+  "./js/book.js",
+  "./js/hello.js",
+  "./js/look.js",
+  "./js/pages.js",
+  "./js/stats.js",
+  "./js/storage.js",
+  "./js/turn.js",
+  "./js/util.js",
+  "./js/zoom.js",
+  "./art/cover-detail.svg",
+  "./art/cover-pink.svg",
+  "./art/example.png",
+  "./art/example-2.png",
+  "./art/icon-180.png",
+  "./art/icon-192.png",
+  "./art/icon-512.png",
+  "./art/out/red.json",
+  "./art/out/red-open.webp",
+  "./art/out/red-cover.webp",
+  "./art/out/red-open-plain.webp",
+  ...Array.from({ length: 20 }, (_, i) => `./art/out/red-lift-${String(i).padStart(2, "0")}.webp`),
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((cache) => cache.addAll(CORE))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("little-wins-pwa-") && key !== CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" && request.method !== "HEAD") return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then(async (response) => {
+          if (response.ok) {
+            const cache = await caches.open(CACHE);
+            await cache.put("./index.html", response.clone());
+          }
+          return response;
+        })
+        .catch(async () => (await caches.match("./index.html")) || Response.error()),
+    );
+    return;
+  }
+
+  event.respondWith((async () => {
+    const cached = await caches.match(request.method === "HEAD" ? new Request(request.url) : request);
+    if (cached) {
+      if (request.method === "HEAD") {
+        return new Response(null, { status: cached.status, statusText: cached.statusText, headers: cached.headers });
+      }
+      return cached;
+    }
+    const response = await fetch(request);
+    if (request.method === "GET" && response.ok && response.type === "basic") {
+      const cache = await caches.open(CACHE);
+      await cache.put(request, response.clone());
+    }
+    return response;
+  })());
+});

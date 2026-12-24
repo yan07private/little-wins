@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 632 970">
+  <defs>
+    <linearGradient id="leather" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#761b18"/>
+      <stop offset=".32" stop-color="#a52e28"/>
+      <stop offset=".7" stop-color="#8f211d"/>
+      <stop offset="1" stop-color="#5b1515"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f3df9c"/>
+      <stop offset=".38" stop-color="#b8954d"/>
+      <stop offset=".72" stop-color="#75603b"/>
+      <stop offset="1" stop-color="#dfc77f"/>
+    </linearGradient>
+    <radialGradient id="wear">
+      <stop stop-color="#e5b25d" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#29100f" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grain" width="31" height="37" patternUnits="userSpaceOnUse" patternTransform="rotate(-13)">
+      <path d="M4 1v17m12-9v25m9-31v11" stroke="#f1c17b" stroke-opacity=".12" stroke-width="1"/>
+      <path d="M8 23v8m17-11v5" stroke="#230c0d" stroke-opacity=".28" stroke-width="2"/>
+    </pattern>
+    <clipPath id="face">
+      <path d="M39 0h548q45 0 45 45v876q0 49-48 49H47Q0 970 0 923V43Q0 0 39 0Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#face)">
+    <path d="M39 0h548q45 0 45 45v876q0 49-48 49H47Q0 970 0 923V43Q0 0 39 0Z" fill="url(#leather)"/>
+    <ellipse cx="322" cy="442" rx="360" ry="450" fill="url(#wear)"/>
+    <path d="M8 8h568q48 0 48 48v850q0 54-53 54H55" fill="none" stroke="#df8a54" stroke-opacity=".24" stroke-width="5"/>
+    <path d="M3 925V46Q3 3 44 3" fill="none" stroke="#3b1111" stroke-opacity=".7" stroke-width="7"/>
+    <path d="M10 12h557q44 0 44 43v850q0 52-51 52H51" fill="none" stroke="url(#brass)" stroke-opacity=".2" stroke-width="2"/>
+    <path d="M0 0h632v970H0z" fill="url(#grain)"/>
+    <g fill="none" stroke="#3d1111" stroke-linecap="round" opacity=".42">
+      <path d="m128 175 49-83m-20 201 34-64m281 279 25-52M84 741l34-65m280-505 42-72M174 889l23-42m199-227 31-54" stroke-width="4"/>
+      <path d="m104 244 18-31m370 369 15-29m-353 259 22-41m192-663 23-42" stroke-width="2"/>
+    </g>
+    <g fill="url(#brass)" stroke="#554326" stroke-width="5">
+      <path d="M0 0h151l-27 106L0 150Zm632 0v151l-106-26L492 0ZM0 970V819l106 27 26 124Zm632 0H480l27-105 125-45Z"/>
+    </g>
+    <g fill="#46371f" stroke="#ddc579" stroke-width="3">
+      <circle cx="42" cy="42" r="13"/><circle cx="590" cy="42" r="13"/>
+      <circle cx="42" cy="928" r="13"/><circle cx="590" cy="928" r="13"/>
+    </g>
+    <g fill="#f4dfa0" opacity=".65">
+      <circle cx="38" cy="38" r="4"/><circle cx="586" cy="38" r="4"/>
+      <circle cx="38" cy="924" r="4"/><circle cx="586" cy="924" r="4"/>
+    </g>
+    <g transform="translate(310 405)">
+      <path d="M-39 147-53 78c-5-23-20-48-30-68-9-19 1-37 17-38 16-1 24 19 32 34l7 14-1-105c0-21 15-32 31-29 15 3 20 14 20 31v17l4-43c2-22 18-31 34-25 15 5 18 17 16 34l-3 29 7-35c4-21 21-27 36-19 13 7 14 19 11 35l-6 35 9-20c8-18 25-19 37-8 11 10 8 24 1 40L98 65c-13 44-35 72-77 86l-6 18Z"
+        fill="url(#brass)" stroke="#554326" stroke-width="8" stroke-linejoin="round"/>
+      <path d="M-39 147-31 169 34 177 41 151" fill="#8d6e3e" stroke="#554326" stroke-width="7" stroke-linejoin="round"/>
+      <g fill="none" stroke="#70562e" stroke-linecap="round" stroke-linejoin="round" opacity=".72">
+        <path d="M-14-76v68m43-87v88m45-72L66-1m42-48L89 7" stroke-width="4"/>
+        <path d="M-60 13c16 5 22 18 23 34m35 11c18 9 27 26 28 43m-49-68c21 8 31 23 35 42m-2-57c20 10 32 25 38 44m-2-46c18 8 30 20 37 36" stroke-width="5"/>
+      </g>
+      <path d="M-1 6h38M18 6v94M-1 100h38" fill="none" stroke="#392019" stroke-width="10" stroke-linecap="square" stroke-linejoin="miter"/>
+    </g>
+    <g>
+      <path d="M526 0h47v970h-47z" fill="#39322c" opacity=".94"/>
+      <path d="M531 0h7v970h-7zm33 0h5v970h-5z" fill="#89785a" opacity=".75"/>
+      <path d="M526 0h47M526 970h47" stroke="#c4a867" stroke-width="3" opacity=".6"/>
+      <path d="M533 24h33M533 946h33" stroke="#211c19" stroke-width="3" opacity=".75"/>
+    </g>
+  </g>
+</svg>

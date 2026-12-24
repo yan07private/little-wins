@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Diario de aisha y sus recuerdos</title>
+<meta name="claude:search" content="Little Wins Artifact is a black pocket diary that lies shut on a desk and opens when clicked. You drop or paste screenshots of good moments onto it and they are kept in the diary. It looks like a physical notebook with an elastic band and a red ribbon. Also described as a wins journal, gratitude notebook or screenshot scrapbook.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ef9fbd">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="art/icon-192.png">
+<link rel="apple-touch-icon" href="art/icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mansalva&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "shortcuts", "menu-bar"]}</script>
+</head>
+<body class="is-shut">
+<div id="desk">
+  <div id="dim"></div>
+  <div id="hint" class="hit"></div>
+  <div id="book" class="hit" tabindex="0" role="button" aria-label="Abrir el diario"><div id="lift"><div id="coverArt" class="cover-art"><img src="art/cover-detail.svg" alt=""></div></div></div>
+  <div id="stamp" class="stamp"></div>
+  <div id="flat">
+    <div id="base"><div id="slotR" class="pslot right"></div></div>
+    <div id="tailPlain"></div>
+    <div id="tailOpen"></div>
+    <div id="tailHit" role="button" aria-label="Ir a la última página" title="última página"></div>
+    <div id="ribR"></div>
+    <div id="tailShut"></div>
+    <div id="leaf"><div id="front"><div id="coverArtFlat" class="cover-art"><img src="art/cover-detail.svg" alt=""></div><div id="stampFlat" class="stamp"></div></div><div id="back"><div id="slotL" class="pslot left"></div></div></div>
+    <div id="pre"></div>
+    <div id="turn">
+      <div id="tCur"><div id="tCurPaper" class="paper"></div></div>
+      <div id="tRib"><div id="tRibG"></div></div>
+      <div id="tCast"><div id="tCastG"></div></div>
+      <div id="tDrop"><div id="tFlap"><div id="tFlapPaper" class="paper"></div></div></div>
+      <div id="tCurl"><div id="tCurlG"></div></div>
+    </div>
+    <div id="look" hidden></div>
+  </div>
+</div>
+<div id="fx"></div>
+<div id="zoom" class="hit" hidden>
+  <div id="zDim"></div>
+  <div id="zCard"><img id="zImg" alt="" draggable="false"></div>
+  <div id="zNote">
+    <textarea id="zField" rows="2" maxlength="280" placeholder="añade una nota" aria-label="Nota"></textarea>
+    <div id="zBar"><input id="zDate" type="date" aria-label="Día de este logro"><span id="zCount"></span><button id="zDel" type="button">arrancar</button><span id="zSure" hidden>¿quitar este logro? <button id="zYes" type="button">sí</button> <button id="zNo" type="button">no</button></span></div>
+  </div>
+</div>
+<section id="stats" class="hit" hidden role="dialog" aria-modal="true" aria-labelledby="sTitle" tabindex="-1">
+  <div id="sCard">
+    <header id="sHead"><div><span id="sEyebrow">un vistazo al diario</span><h2 id="sTitle">tus pequeños logros</h2></div><button id="sClose" type="button" aria-label="Cerrar estadísticas">×</button></header>
+    <div id="sMetrics">
+      <div class="sMetric"><strong id="sTotal">0</strong><span>logros</span></div>
+      <div class="sMetric"><strong id="sPhotos">0</strong><span>con imagen</span></div>
+      <div class="sMetric"><strong id="sNotes">0</strong><span>escritos</span></div>
+      <div class="sMetric"><strong id="sDays">0</strong><span>días con logros</span></div>
+    </div>
+    <section id="sYear" aria-labelledby="sYearTitle"><h3 id="sYearTitle"></h3><ol id="sMonths"></ol></section>
+    <p id="sRange"></p>
+  </div>
+</section>
+<div id="write" class="hit" hidden>
+  <div id="wCard">
+    <div id="wTitle">¿Qué salió bien?</div>
+    <img id="wPic" alt="" hidden>
+    <textarea id="wField" rows="3" maxlength="280" aria-label="¿Qué salió bien?"></textarea>
+    <div id="wHelp">enter lo guarda &middot; esc lo cierra &middot; puedes pegar una imagen</div>
+  </div>
+</div>
+<div id="hello" class="hit" hidden>
+  <div id="hTitle">hola.</div>
+  <p>Este es un diario para los buenos momentos: un mensaje amable, un build en verde, una carrera terminada. Suelta o pega una captura sobre el libro y quedará pegada dentro.</p>
+  <label class="hrow"><span>nombre</span><input id="hName" maxlength="40" placeholder="Diario de aisha y sus recuerdos" autocomplete="off" spellcheck="false"></label>
+  <div class="hrow"><span>tapa</span><div id="hCovers" class="hopts"></div></div>
+  <div class="hrow"><span>letra</span><div id="hFonts" class="lfonts"></div></div>
+  <p id="hWhere">Tus logros se quedan en este equipo, dentro de esta app. No se sube ni se sincroniza nada, así que haz una copia de vez en cuando: está en «Aa» en la página, junto con todo esto.</p>
+  <div id="hGo"><button id="hMain" type="button">abrir el diario</button><button id="hSkip" type="button" hidden>solo abrirlo</button></div>
+</div>
+<input id="pick" type="file" accept=".json,application/json" hidden>
+<input id="pics" type="file" accept="image/*" multiple hidden>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
