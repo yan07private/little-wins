@@ -41,6 +41,7 @@
   </div>
 </div>
 <div id="fx"></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="zoom" class="hit" hidden>
   <div id="zDim"></div>
   <div id="zCard"><img id="zImg" alt="" draggable="false"></div>
@@ -62,6 +63,43 @@
     <p id="sRange"></p>
   </div>
 </section>
+<section id="cloud" class="hit" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle" tabindex="-1">
+  <div id="cCard">
+    <header id="cHead"><h2 id="cTitle">nuestro diario compartido</h2><button id="cClose" type="button" aria-label="Cerrar sincronización">×</button></header>
+    <p id="cIntro">Inicien sesión con sus cuentas para compartir el diario.</p>
+    <div id="cAuth" hidden>
+      <form id="cSignInForm">
+        <label>correo<input id="cEmail" type="email" autocomplete="email" required></label>
+        <label>contraseña<input id="cPassword" type="password" autocomplete="current-password" required></label>
+        <button type="submit">iniciar sesión</button>
+      </form>
+      <form id="cRecovery" hidden>
+        <label>nueva contraseña<input id="cNewPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button type="submit">guardar contraseña</button>
+      </form>
+      <div id="cAuthActions"><button id="cSignUp" type="button">crear cuenta</button><button id="cReset" type="button">olvidé mi contraseña</button></div>
+    </div>
+    <div id="cAccount" hidden>
+      <p id="cAccountEmail"></p>
+      <div id="cNoDiary" hidden>
+        <button id="cCreateDiary" type="button">crear diario compartido</button>
+        <form id="cJoinForm">
+          <label>código de invitación<input id="cJoinCode" autocomplete="off" required></label>
+          <button type="submit">unirme al diario</button>
+        </form>
+      </div>
+      <div id="cHasDiary" hidden>
+        <p>diario: <strong id="cDiaryName"></strong></p>
+        <button id="cImportLocal" type="button">añadir recuerdos de este dispositivo</button>
+        <button id="cMakeInvite" type="button">crear código de invitación</button>
+        <p id="cInviteWrap" hidden>compártelo con la otra persona: <code id="cInviteCode"></code></p>
+        <button id="cCopyInvite" type="button" hidden>copiar código</button>
+      </div>
+      <button id="cSignOut" type="button">cerrar sesión</button>
+    </div>
+    <p id="cStatus" role="status" aria-live="polite"></p>
+  </div>
+</section>
 <div id="write" class="hit" hidden>
   <div id="wCard">
     <div id="wTitle">¿Qué salió bien?</div>
@@ -76,7 +114,7 @@
   <label class="hrow"><span>nombre</span><input id="hName" maxlength="40" placeholder="Diario de aisha y sus recuerdos" autocomplete="off" spellcheck="false"></label>
   <div class="hrow"><span>tapa</span><div id="hCovers" class="hopts"></div></div>
   <div class="hrow"><span>letra</span><div id="hFonts" class="lfonts"></div></div>
-  <p id="hWhere">Tus logros se quedan en este equipo, dentro de esta app. No se sube ni se sincroniza nada, así que haz una copia de vez en cuando: está en «Aa» en la página, junto con todo esto.</p>
+  <p id="hWhere">Tus logros se guardan en este equipo. Activa la sincronización desde «Aa» para compartirlos entre dispositivos.</p>
   <div id="hGo"><button id="hMain" type="button">abrir el diario</button><button id="hSkip" type="button" hidden>solo abrirlo</button></div>
 </div>
 <input id="pick" type="file" accept=".json,application/json" hidden>

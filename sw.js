@@ -1,4 +1,4 @@
-const CACHE = "little-wins-pwa-v9";
+const CACHE = "little-wins-pwa-v10";
 const CORE = [
   "./",
   "./index.html",
@@ -8,6 +8,8 @@ const CORE = [
   "./js/backup.js",
   "./js/app.js",
   "./js/book.js",
+  "./js/cloud-config.js",
+  "./js/cloud.js",
   "./js/hello.js",
   "./js/look.js",
   "./js/pages.js",
@@ -32,6 +34,7 @@ const CORE = [
 
 const FONT_CSS = "https://fonts.googleapis.com/css2?family=Mansalva&display=swap";
 const FONT_HOSTS = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
+const CDN_HOSTS = ["https://cdn.jsdelivr.net"];
 
 // The handwriting is saved for offline use. If Google Fonts cannot be reached, the diary still installs.
 async function saveFont(cache) {
@@ -65,7 +68,22 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" && request.method !== "HEAD") return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin && !FONT_HOSTS.includes(url.origin)) return;
+  if (url.origin !== self.location.origin && !FONT_HOSTS.includes(url.origin) && !CDN_HOSTS.includes(url.origin)) return;
+
+  if (url.origin === self.location.origin && url.pathname.endsWith("/js/cloud-config.js")) {
+    event.respondWith(
+      fetch(request)
+        .then(async (response) => {
+          if (response.ok) {
+            const cache = await caches.open(CACHE);
+            await cache.put(request, response.clone());
+          }
+          return response;
+        })
+        .catch(async () => (await caches.match(request)) || Response.error()),
+    );
+    return;
+  }
 
   if (request.mode === "navigate") {
     event.respondWith(
