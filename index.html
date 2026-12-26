@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="art/icon-192.png">
 <link rel="apple-touch-icon" href="art/icon-180.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mansalva&display=swap" crossorigin="anonymous">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600;700&amp;family=Dancing+Script:wght@400;500;600;700&amp;family=Indie+Flower&amp;family=Mansalva&amp;family=Pacifico&amp;family=Patrick+Hand&amp;display=swap" crossorigin="anonymous">
 <link rel="stylesheet" href="css/app.css">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "shortcuts", "menu-bar"]}</script>
 </head>
@@ -61,6 +61,19 @@
     </div>
     <section id="sYear" aria-labelledby="sYearTitle"><h3 id="sYearTitle"></h3><ol id="sMonths"></ol></section>
     <p id="sRange"></p>
+  </div>
+</section>
+<section id="decorations" class="hit" hidden role="dialog" aria-modal="true" aria-labelledby="dTitle" tabindex="-1">
+  <div id="dCard">
+    <header id="dHead"><h2 id="dTitle">decora esta página</h2><button id="dClose" type="button" aria-label="Cerrar decoraciones">×</button></header>
+    <section aria-labelledby="dFrameTitle"><h3 id="dFrameTitle">marco de fotos</h3><div id="dFrames" class="dChoices"></div></section>
+    <section aria-labelledby="dColorTitle"><h3 id="dColorTitle">color del borde</h3><div id="dFrameColors" class="dSwatches"></div></section>
+    <section aria-labelledby="dStickerTitle">
+      <h3 id="dStickerTitle">stickers sin límite <span id="dStickerCount"></span></h3>
+      <div id="dStickerChoices" class="dChoices"></div>
+    </section>
+    <button id="dRemoveSticker" type="button" disabled>quitar el último sticker</button>
+    <p id="dStatus" role="status" aria-live="polite"></p>
   </div>
 </section>
 <section id="cloud" class="hit" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle" tabindex="-1">
@@ -113,12 +126,13 @@
   <p>Este es un diario para los buenos momentos: un mensaje amable, un build en verde, una carrera terminada. Suelta o pega una captura sobre el libro y quedará pegada dentro.</p>
   <label class="hrow"><span>nombre</span><input id="hName" maxlength="40" placeholder="Diario de aisha y sus recuerdos" autocomplete="off" spellcheck="false"></label>
   <div class="hrow"><span>tapa</span><div id="hCovers" class="hopts"></div></div>
-  <div class="hrow"><span>letra</span><div id="hFonts" class="lfonts"></div></div>
-  <p id="hWhere">Tus logros se guardan en este equipo. Activa la sincronización desde «Aa» para compartirlos entre dispositivos.</p>
+  <div class="hrow"><span>letra</span><div id="hFonts"></div></div>
+  <p id="hWhere">Tus logros se guardan en este equipo. Activa la sincronización desde Ajustes para compartirlos entre dispositivos.</p>
   <div id="hGo"><button id="hMain" type="button">abrir el diario</button><button id="hSkip" type="button" hidden>solo abrirlo</button></div>
 </div>
 <input id="pick" type="file" accept=".json,application/json" hidden>
-<input id="pics" type="file" accept="image/*" multiple hidden>
+<input id="pics" type="file" accept="image/*" hidden>
+<input id="morePics" type="file" accept="image/*" multiple hidden>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

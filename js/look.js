@@ -1,4 +1,4 @@
-// Look settings, written on the page: a small "Aa" in the top corner of the right page (or right-click)
+// Look settings, written on the page: the gear in the top corner of the right page (or right-click)
 // opens a slip of paper with the cover colour, the page ruling, the writing, and backing up.
 import { $, prefs, ui } from "./util.js";
 import { book, loadArt } from "./book.js";
@@ -10,14 +10,16 @@ const COVERS = { red: "#8c1f1a", pink: "#ef9fbd" };
 const RULES = ["dots", "lines", "grid", "plain"];
 // nombres visibles; las claves guardadas no cambian
 const ES = { red: "rojo", pink: "rosa", dots: "puntos", lines: "rayas", grid: "cuadros", plain: "lisas", small: "pequeño", medium: "mediano", large: "grande" };
-const FONTS = ["Mansalva", "Noteworthy", "Bradley Hand", "Marker Felt", "Chalkboard SE", "American Typewriter"];
+const WEB_FONTS = ["Mansalva", "Caveat", "Dancing Script", "Indie Flower", "Pacifico", "Patrick Hand"];
+const FONTS = [...WEB_FONTS, "Noteworthy", "Bradley Hand", "Marker Felt", "Chalkboard SE", "American Typewriter"];
 const OWN = "LWA Own";                 // a font file the person added themselves; it stays on their computer
 let api = null, have = null, status = null, own = false;
+let fontPickerId = 0;
 
 export const coverHex = () => COVERS[book.color] || COVERS.red;
 
 function installed(name) {              // measured against two fallbacks: a missing font matches both
-  if (name === "Mansalva") return true; // loaded from Google Fonts for everyone
+  if (WEB_FONTS.includes(name)) return true;
   const g = document.createElement("canvas").getContext("2d"), text = "little wins mmmwwwlli 0123";
   return ["monospace", "serif"].some((base) => {
     g.font = `40px ${base}`; const a = g.measureText(text).width;
@@ -101,29 +103,55 @@ export function markLook() {
 export async function coverButtons() {
   return (await covers()).map((c) => { const b = make("button", "swatch"); b.dataset.cover = c; b.title = ES[c] || c; b.style.background = COVERS[c]; b.onclick = () => setCover(c); return b; });
 }
-export function fontButtons(rebuild) {
+function fontButtons(rebuild, onSelect) {
   const list = FONTS.filter(installed).map((f) => [f, f.toLowerCase()]);
   if (own) list.unshift([OWN, "la mía"]);
   const out = list.map(([f, label]) => { const b = make("button", "lopt", label); b.dataset.hand = f; b.style.fontFamily = `"${f}"`;
-    b.onclick = () => { prefs.set("hand", f); applyLook(); mark(); }; return b; });
+    b.onclick = () => { prefs.set("hand", f); applyLook(); mark(); onSelect?.(f, label); }; return b; });
   const add = make("button", "lopt ladd", own ? "cambiar mi letra\u2026" : "añadir mi letra\u2026");
   add.onclick = () => pickFont(rebuild);
   return [...out, add];
 }
 
+export function fontPicker(rebuild) {
+  const selectedFont = prefs.get("hand", "Mansalva");
+  const currentFont = make("span", "lfont-current", selectedFont === OWN ? "la mía" : selectedFont.toLowerCase());
+  currentFont.style.fontFamily = `"${selectedFont}"`;
+  const fontOptions = make("div", "lfonts lfont-options");
+  fontOptions.hidden = true;
+  fontOptions.id = `font-options-${++fontPickerId}`;
+  const fontToggle = make("button", "lopt lfont-toggle", "cambiar estilo");
+  fontToggle.type = "button";
+  fontToggle.setAttribute("aria-expanded", "false");
+  fontToggle.setAttribute("aria-controls", fontOptions.id);
+  fontToggle.onclick = () => {
+    fontOptions.hidden = !fontOptions.hidden;
+    fontToggle.textContent = fontOptions.hidden ? "cambiar estilo" : "ocultar estilos";
+    fontToggle.setAttribute("aria-expanded", String(!fontOptions.hidden));
+  };
+  fontOptions.append(...fontButtons(rebuild, (font, label) => {
+    currentFont.textContent = label;
+    currentFont.style.fontFamily = `"${font}"`;
+    fontOptions.hidden = true;
+    fontToggle.textContent = "cambiar estilo";
+    fontToggle.setAttribute("aria-expanded", "false");
+  }));
+  const picker = make("div", "lfont-picker");
+  picker.append(currentFont, fontToggle, fontOptions);
+  return picker;
+}
+
 async function build() {
   const cs = await coverButtons();
   const rs = RULES.map((r) => { const b = make("button", "lopt", ES[r]); b.dataset.rule = r; b.onclick = () => { prefs.set("rule", r); applyLook(); mark(); }; return b; });
-  const fs = fontButtons(build);
+  const fonts = fontPicker(build);
   const nm = make("input", "lname"); nm.maxLength = 40; nm.placeholder = "Diario de aisha y sus recuerdos"; nm.value = prefs.get("name", "");
   nm.onchange = () => { prefs.set("name", nm.value.trim()); api.renamed(); };
   const stats = make("button", "lopt", "ver estadísticas"); stats.onclick = () => api.stats();
-  const write = make("button", "lopt", "escribir un logro"); write.onclick = () => api.write();
   const cloud = make("button", "lopt", "sincronizar entre dispositivos"); cloud.onclick = () => api.cloud();
-  const keep = [write, stats, make("button", "lopt", "añadir imágenes\u2026"), make("button", "lopt", "hacer copia"), make("button", "lopt", "restaurar")];
-  keep[2].onclick = () => api.pickPictures();
-  keep[3].onclick = () => api.backup(note);
-  keep[4].onclick = () => api.restore(note);
+  const backup = make("button", "lopt", "hacer copia"); backup.onclick = () => api.backup(note);
+  const restore = make("button", "lopt", "restaurar"); restore.onclick = () => api.restore(note);
+  const keep = [stats, backup, restore];
   const clear = make("button", "lopt", "borrar todo\u2026"); keep.push(clear);
   keep.push(cloud);
   clear.onclick = () => {                               // asked on the page itself, and only done on a plain yes
@@ -138,7 +166,8 @@ async function build() {
   const desk = (await api.desk()).map((x) => { const b = make("button", "lopt", x.label); b.classList.toggle("on", x.on);
     b.onclick = async () => { if (!b.classList.contains("on")) b.classList.toggle("on", await x.ask()); }; return b; });
   status = make("div", "lstatus", api.where());
-  panel.replaceChildren(row("nombre", [nm]), row("tapa", cs, "mid"), row("páginas", rs), row("letra", fs, "fonts"),
+  panel.replaceChildren(row("nombre", [nm]), row("tapa", cs, "mid"), row("páginas", rs),
+                        row("letra", [fonts], "fonts"),
                         row("logros", keep, "sect first"), status);
   if (desk.length) status.before(row("escritorio", desk, "sect stack"));
   const sz = api.sizes();                               // only on the real desktop: on the page's own desk it fills the picture
@@ -150,7 +179,7 @@ async function build() {
 export async function openLook() {
   if (ui.modal || book.state !== "open" || !panel.hidden) return;
   await build();
-  const R = book.meta.open.rightPage;                   // sits on the right page, under the Aa
+  const R = book.meta.open.rightPage;                   // sits on the right page, under the gear
   panel.style.right = ((1 - R.x - R.w) * 100 + 1.6).toFixed(2) + "%";
   panel.style.top = (R.y * 100 + 7).toFixed(2) + "%";
   panel.hidden = false;

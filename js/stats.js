@@ -1,4 +1,5 @@
 import { $, ui } from "./util.js";
+import { photoList } from "./storage.js";
 
 const panel = $("stats"), closeButton = $("sClose");
 let readWins = () => [], previousFocus = null;
@@ -11,7 +12,7 @@ function formatDate(date) {
 
 function render() {
   const wins = readWins(), validDates = wins.map((win) => new Date(win.createdAt)).filter((date) => !Number.isNaN(date.getTime()));
-  const photos = wins.filter((win) => win.kind === "screenshot" && win.image).length;
+  const photos = wins.reduce((count, win) => count + (win.kind === "screenshot" ? photoList(win).length : 0), 0);
   const days = new Set(validDates.map((date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`));
   const year = new Date().getFullYear(), monthly = Array(12).fill(0);
   validDates.forEach((date) => { if (date.getFullYear() === year) monthly[date.getMonth()]++; });

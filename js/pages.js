@@ -4,6 +4,9 @@
 // ahead of time and parked in a hidden holder, so a page can be picked up instantly.
 import { $, prefs } from "./util.js";
 import { book } from "./book.js";
+import {
+  MAX_PHOTOS_PER_PAGE, normalizeDecorations, PAGE_DECORATION_STICKERS, PAGE_FRAME_COLORS, photoList,
+} from "./storage.js";
 
 const PER = 2, BLANK = 40;
 const TILT = [-1.2, 1, 1.4, -0.9];
@@ -29,8 +32,8 @@ const make = (tag, cls, text) => {
 };
 
 // Longer captions give the photo less height so both remain readable on one page.
-function size(img, win) {
-  const w = win.width || 4, h = win.height || 3, k = Math.min(27 / w, (win.text.length > 20 ? 12.2 : 14.5) / h);
+function size(img, photo, text) {
+  const w = photo.width || 4, h = photo.height || 3, k = Math.min(27 / w, (text.length > 20 ? 12.2 : 14.5) / h);
   img.style.width = `calc(var(--u) * ${(w * k).toFixed(2)})`;
   img.style.aspectRatio = `${w} / ${h}`;
 }
@@ -41,35 +44,62 @@ function note(text) {
   return e;
 }
 
-function slot(win, index) {
+function slot(win, index, decorations) {
   const s = make("div", "slot");
   s.dataset.id = win.id;
   if (pages.pending === win.id) s.classList.add("pending");
   const d = new Date(win.createdAt);
   const date = make("span", "date", `${DAYS[d.getDay()]} ${d.getDate()}`);
-  if (win.kind === "screenshot" && win.image) {
+  const photos = win.kind === "screenshot" ? photoList(win) : [];
+  if (photos.length) {
     s.classList.add("photo");
-    const print = make("div", "print");
-    print.style.setProperty("--tilt", TILT[index % 4] + "deg");
-    const tape = make("div", "tape");
-    tape.style.setProperty("--tape", TAPE[index % 2]);
-    const img = make("img");
-    img.loading = "lazy";
-    img.decoding = "async";
-    img.alt = ""; img.draggable = false;
-    size(img, win);
-    const store = pages.store;
-    img.onerror = () => {                              // the link did not load: try the picture another way, once each
-      const step = (img.dataset.tried = String(+(img.dataset.tried || 0) + 1));
-      const shipped = () => { if (win.id === prefs.get("example", null)) img.src = "art/example.png"; };
-      if (step === "1" && store.plain) store.plain(win).then((u) => (u ? (img.src = u) : shipped()), shipped);
-      else if (step === "1" || step === "2") { img.dataset.tried = "3"; shipped(); }
+    const multi = photos.length > 1;
+    if (multi) s.classList.add("multi-photo");
+    const printFor = (photo, photoIndex) => {
+      const print = make("div", "print");
+      if (decorations.frame !== "none") {
+        print.classList.add(`frame-${decorations.frame}`);
+        print.style.setProperty("--frame-color", PAGE_FRAME_COLORS.find((color) => color.id === decorations.frameColor).value);
+      }
+      print.dataset.photoIndex = String(photoIndex);
+      print.style.setProperty("--tilt", TILT[(index + photoIndex) % 4] + "deg");
+      const tape = make("div", "tape");
+      tape.style.setProperty("--tape", TAPE[(index + photoIndex) % 2]);
+      const img = make("img");
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.alt = ""; img.draggable = false;
+      if (multi) img.style.aspectRatio = `${photo.width || 4} / ${photo.height || 3}`;
+      else size(img, photo, win.text);
+      const store = pages.store;
+      img.onerror = () => {                              // the link did not load: try the picture another way, once each
+        const step = (img.dataset.tried = String(+(img.dataset.tried || 0) + 1));
+        const shipped = () => { if (win.id === prefs.get("example", null)) img.src = "art/example.png"; };
+        if (step === "1" && store.plain) store.plain(win, photoIndex).then((u) => (u ? (img.src = u) : shipped()), shipped);
+        else if (step === "1" || step === "2") { img.dataset.tried = "3"; shipped(); }
+      };
+      store.url(win, photoIndex).then((u) => { if (u) img.src = u; }).catch(() => {});
+      print.append(tape, img);
+      return print;
     };
-    store.url(win).then((u) => { if (u) img.src = u; }).catch(() => {});
-    print.append(tape, img);
     const cap = make("div", "cap");
-    cap.append(date, win.text ? note(win.text) : make("span", "add", "+ nota"));
-    s.append(print, cap);
+    cap.append(date);
+    if (win.text) cap.append(note(win.text));
+    const actions = make("div", "cap-actions");
+    if (!win.text) actions.append(make("span", "add", "+ nota"));
+    if (photos.length < MAX_PHOTOS_PER_PAGE) {
+      const addPhotos = make("button", "add-photos", "+fotos");
+      addPhotos.type = "button";
+      addPhotos.setAttribute("aria-label", "Agregar fotos a esta página");
+      actions.append(addPhotos);
+    }
+    cap.append(actions);
+    if (multi) {
+      const row = make("div", "photo-row");
+      row.style.setProperty("--photo-count", String(photos.length));
+      photos.forEach((photo, i) => row.append(printFor(photo, i)));
+      s.append(row, cap);
+    } else s.append(printFor(photos[0], 0), cap);
   } else {                                           // a text-only win is written straight onto the page
     s.classList.add("text");
     s.append(make("div", "cap", null), make("div", "written", win.text));
@@ -89,19 +119,61 @@ function emptySlot(index) {
   return s;
 }
 
+function pageTools(win) {
+  const tools = make("div", "page-tools");
+  if (!win) return tools;
+  const decorate = make("button", "decorate", "✿");
+  decorate.type = "button";
+  decorate.dataset.id = win.id;
+  decorate.setAttribute("aria-label", "Decorar página");
+  decorate.title = "Decorar página";
+  tools.append(decorate);
+  return tools;
+}
+
+function pageDecorations(win, settings) {
+  const layer = make("div", "page-stickers");
+  layer.setAttribute("aria-hidden", "true");
+  for (const [index, item] of settings.stickers.entries()) {
+    const sticker = PAGE_DECORATION_STICKERS.find((entry) => entry.id === item.id);
+    const element = make("span", "page-sticker", sticker.symbol);
+    element.dataset.winId = win.id;
+    element.dataset.stickerIndex = String(index);
+    element.dataset.x = String(item.x);
+    element.dataset.y = String(item.y);
+    element.style.left = `${Math.min(96, Math.max(4, item.x))}%`;
+    element.style.top = `${Math.min(96, Math.max(4, item.y))}%`;
+    element.setAttribute("aria-label", sticker.label);
+    layer.append(element);
+  }
+  return layer;
+}
+
 // One page of one spread. side 0 = left, 1 = right.
 function build(spread, side) {
   const el = make("div", "page " + (side ? "right" : "left"));
   const first = spread * PER + side;
   const win = pages.wins[first];
+  const decorations = win ? normalizeDecorations(win.decorations) : null;
   if (side === 0) {
     const lead = pages.wins[spread * PER];
     el.append(make("div", "month", lead ? MONTHS[new Date(lead.createdAt).getMonth()] : ""));
   }
-  el.append(win ? slot(win, first) : emptySlot(first));
+  el.append(win ? slot(win, first, decorations) : emptySlot(first));
   if (!pages.wins.length && spread === 0 && side === 1)
-    el.append(make("div", "firstline", matchMedia("(pointer: coarse)").matches ? "toca el recuadro para pegar una foto" : "suelta una captura sobre el libro y quedará pegada aquí"));
-  if (side === 1) el.append(make("div", "aa", "Aa"));
+    el.append(make("div", "firstline", matchMedia("(pointer: coarse)").matches
+      ? "toca el recuadro para añadir una foto; luego toca la foto para agregar hasta 3 más"
+      : "suelta una captura sobre el libro; luego toca la foto para agregar hasta 3 más"));
+  if (decorations?.stickers.length) el.append(pageDecorations(win, decorations));
+  const tools = pageTools(win);
+  if (side === 1) {
+    const settings = make("button", "aa", "⚙");
+    settings.type = "button";
+    settings.setAttribute("aria-label", "Ajustes");
+    settings.title = "Ajustes";
+    tools.prepend(settings);
+  }
+  if (tools.childElementCount) el.append(tools);
 
   el.dataset.spread = spread;
   return el;
@@ -161,8 +233,11 @@ export function patchCaption(win) {
     if (words) words.textContent = win.text;
     else if (cap) {
       cap.replaceChildren(cap.firstChild, win.text ? note(win.text) : make("span", "add", "+ nota"));
-      const img = el.querySelector(".print img");
-      if (img) size(img, win);
+      const images = el.querySelectorAll(".print img");
+      images.forEach((img) => {
+        const photo = photoList(win)[Number(img.parentElement.dataset.photoIndex) || 0];
+        if (photo && !el.classList.contains("multi-photo")) size(img, photo, win.text);
+      });
     }
   }
 }

@@ -325,7 +325,7 @@ function lift(e) {
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     if (Math.abs(dx) > 30 && Math.abs(dx) > 1.2 * Math.abs(dy)) return void stepBy(dx < 0 ? 1 : -1);
     if (Math.hypot(dx, dy) > 10) return;                   // neither a swipe nor a tap
-    const plain = !p.target.closest?.(".print, .cap, .written, .plus, .aa, #look, #tailHit");
+    const plain = !p.target.closest?.(".print, .cap, .written, .plus, .aa, .decorate, #look, #tailHit");
     if (Math.hypot(p.q.x - c.x, p.q.y - c.y) < 0.06 * m.W) return void stepBy(p.side ? 1 : -1);
     if (plain && e.clientX > innerWidth * 0.86) return void stepBy(1);
     if (plain && e.clientX < innerWidth * 0.14) return void stepBy(-1);

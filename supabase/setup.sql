@@ -35,6 +35,15 @@ create table public.wins (
   image_path text,
   width integer,
   height integer,
+  photos jsonb not null default '[]'::jsonb,
+  decorations jsonb not null default '{"frame":"none","frameColor":"white","stickers":[]}'::jsonb,
+  constraint wins_photos_limit check (jsonb_typeof(photos) = 'array' and jsonb_array_length(photos) <= 4),
+  constraint wins_decorations_valid check (
+    coalesce(jsonb_typeof(decorations) = 'object', false)
+    and coalesce(decorations->>'frame' in ('none', 'flowers', 'hearts', 'stars', 'lace'), false)
+    and coalesce(decorations->>'frameColor' in ('white', 'black', 'pink', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'), false)
+    and coalesce(jsonb_typeof(decorations->'stickers') = 'array', false)
+  ),
   check ((width is null and height is null) or (width > 0 and height > 0))
 );
 

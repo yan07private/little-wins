@@ -1,4 +1,4 @@
-const CACHE = "little-wins-pwa-v10";
+const CACHE = "little-wins-pwa-v19";
 const CORE = [
   "./",
   "./index.html",
@@ -22,6 +22,10 @@ const CORE = [
   "./art/cover-pink.svg",
   "./art/example.png",
   "./art/example-2.png",
+  "./art/frame-flowers.svg",
+  "./art/frame-hearts.svg",
+  "./art/frame-stars.svg",
+  "./art/frame-lace.svg",
   "./art/icon-180.png",
   "./art/icon-192.png",
   "./art/icon-512.png",
@@ -32,7 +36,7 @@ const CORE = [
   ...Array.from({ length: 20 }, (_, i) => `./art/out/red-lift-${String(i).padStart(2, "0")}.webp`),
 ];
 
-const FONT_CSS = "https://fonts.googleapis.com/css2?family=Mansalva&display=swap";
+const FONT_CSS = "https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600;700&family=Dancing+Script:wght@400;500;600;700&family=Indie+Flower&family=Mansalva&family=Pacifico&family=Patrick+Hand&display=swap";
 const FONT_HOSTS = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
 const CDN_HOSTS = ["https://cdn.jsdelivr.net"];
 

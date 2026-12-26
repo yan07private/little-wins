@@ -1,7 +1,10 @@
 // Little Wins Artifact. One page, one window: shut book, open diary and everything between are states of it.
 import { $, clamp, lerp, easeInOutCubic, tween, prefs, wait, ui, phone, deviceWord } from "./util.js";
 import { book, SIZES, restPx, loadArt, draw, geometry, open, close, onBook, flash, stamp } from "./book.js";
-import { browserStorage, fileStorage, migrate } from "./storage.js";
+import {
+  browserStorage, fileStorage, MAX_PHOTOS_PER_PAGE, migrate, newPageSticker,
+  normalizeDecorations, PAGE_DECORATION_FRAMES, PAGE_DECORATION_STICKERS, PAGE_FRAME_COLORS, photoList,
+} from "./storage.js";
 import { pages, setWins, placePages, show, latest, spreadCount } from "./pages.js";
 import { whenIdle, settled, flip, flipTo, turning, onStep, debug as turnDebug } from "./turn.js";
 import { initZoom, openZoom } from "./zoom.js";
@@ -265,18 +268,23 @@ async function keep(entry, how = "show") {
     say("no se pudo guardar: " + (err.message || err));
   }
 }
-// Several pictures at once all go in, in order. The last few are taped in one after another; a long run before them is not played out.
+// Each selected picture starts its own page; more can be added from its zoom view.
 async function addPictures(files) {
   const now = new Date().toISOString();
-  const list = [...files].map((f) => ({ f, at: taken(f) })).sort((a, b) => ((a.at || now) < (b.at || now) ? -1 : (a.at || now) > (b.at || now) ? 1 : 0));
-  const shown = 4, from = list.length - shown, before = app.wins.length;
-  for (let i = 0; i < list.length; i++) {
-    if (from > 0 && i < from) say(`pegando ${i + 1} de ${list.length}\u2026`, 0);
+  const pictures = [...files].map((blob) => ({ blob, at: taken(blob) || now })).sort((a, b) => a.at.localeCompare(b.at));
+  for (let i = 1; i < pictures.length; i++) {
+    const previous = Date.parse(pictures[i - 1].at);
+    if (Date.parse(pictures[i].at) <= previous) pictures[i].at = new Date(previous + 1).toISOString();
+  }
+  const shown = 4, from = pictures.length - shown, before = app.wins.length;
+  for (let i = 0; i < pictures.length; i++) {
+    if (from > 0 && i < from) say(`pegando página ${i + 1} de ${pictures.length}\u2026`, 0);
     else if (from > 0 && i === from) say("");
-    await keep({ kind: "screenshot", text: "", blob: list[i].f, createdAt: list[i].at }, i < from ? "quiet" : i < list.length - 1 ? "quick" : "show");
+    await keep({ kind: "screenshot", text: "", blob: pictures[i].blob, createdAt: pictures[i].at },
+      i < from ? "quiet" : i < pictures.length - 1 ? "quick" : "show");
   }
   const got = app.wins.length - before;
-  if (got < list.length) say(`no se pudieron guardar ${list.length - got} de esas ${list.length} imágenes`, 8000);
+  if (got < pictures.length) say(`no se pudieron guardar ${pictures.length - got} de ${pictures.length} páginas de fotos`, 8000);
 }
 function addWin(data) {
   const files = [...(data.files || [])].filter((f) => f.type.startsWith("image/"));
@@ -284,14 +292,229 @@ function addWin(data) {
   if (!files.length && !text) { flash("shake"); return; }
   return files.length ? addPictures(files) : keep({ kind: "note", text: text.slice(0, 2000) });
 }
-$("flat").addEventListener("lwa-press", (e) => {      // the pencilled frame on the next free place
+$("flat").addEventListener("lwa-press", (e) => {
   const t = e.detail.target;
-  if (t instanceof Element && !ui.modal && t.closest(".slot.next .plus")) pickPictures();
+  if (!(t instanceof Element) || ui.modal) return;
+  const decorationButton = t.closest(".decorate");
+  if (decorationButton) return openDecorations(decorationButton.dataset.id);
+  const slot = t.closest(".slot[data-id]");
+  if (slot && t.closest(".add-photos")) return pickMorePhotos(slot.dataset.id);
+  if (t.closest(".slot.next .plus")) pickPictures();
 });
+const decorationPanel = $("decorations");
+let decoratingId = null, decorationBusy = false;
+function renderDecorationPanel(win) {
+  const settings = normalizeDecorations(win.decorations);
+  for (const button of $("dFrames").children) {
+    const selected = button.dataset.frame === settings.frame;
+    button.classList.toggle("on", selected);
+    button.setAttribute("aria-pressed", String(selected));
+    button.disabled = decorationBusy;
+  }
+  for (const button of $("dFrameColors").children) {
+    const selected = button.dataset.frameColor === settings.frameColor;
+    button.classList.toggle("on", selected);
+    button.setAttribute("aria-pressed", String(selected));
+    button.disabled = decorationBusy || settings.frame === "none";
+  }
+  for (const button of $("dStickerChoices").children) button.disabled = decorationBusy;
+  $("dStickerCount").textContent = `${settings.stickers.length} añadidos`;
+  const lastSticker = settings.stickers[settings.stickers.length - 1];
+  const removeButton = $("dRemoveSticker");
+  const lastLabel = PAGE_DECORATION_STICKERS.find((item) => item.id === lastSticker?.id)?.label;
+  removeButton.textContent = lastSticker ? `quitar el último sticker (${lastLabel})` : "quitar el último sticker";
+  removeButton.disabled = decorationBusy || !lastSticker;
+}
+function openDecorations(id) {
+  const win = app.wins.find((entry) => entry.id === id);
+  if (!win) return say("no se encontró la página que quieres decorar");
+  decoratingId = id;
+  $("dStatus").textContent = "";
+  renderDecorationPanel(win);
+  decorationPanel.hidden = false;
+  decorationPanel.focus();
+  ui.modal++;
+}
+async function persistDecorations(win, next) {
+  const previous = normalizeDecorations(win.decorations);
+  try {
+    await app.store.update(win, { decorations: normalizeDecorations(next) });
+  } catch (error) {
+    win.decorations = previous;
+    whenIdle(() => setWins(app.wins, app.store, { jump: false }));
+    throw error;
+  }
+  whenIdle(() => setWins(app.wins, app.store, { jump: false }));
+}
+function closeDecorations() {
+  if (decorationPanel.hidden) return;
+  decorationPanel.hidden = true;
+  decoratingId = null;
+  ui.modal = Math.max(0, ui.modal - 1);
+}
+async function saveDecorations(next) {
+  if (decorationBusy || !decoratingId) return;
+  const win = app.wins.find((entry) => entry.id === decoratingId);
+  if (!win) {
+    $("dStatus").textContent = "no se encontró la página que quieres decorar";
+    return;
+  }
+  decorationBusy = true;
+  renderDecorationPanel(win);
+  $("dStatus").textContent = "guardando…";
+  try {
+    await persistDecorations(win, next);
+    $("dStatus").textContent = "";
+  } catch (error) {
+    $("dStatus").textContent = "no se pudieron guardar las decoraciones";
+    say("no se pudieron guardar las decoraciones: " + (error.message || error));
+  } finally {
+    decorationBusy = false;
+    const current = app.wins.find((entry) => entry.id === decoratingId);
+    if (current) renderDecorationPanel(current);
+  }
+}
+for (const frame of PAGE_DECORATION_FRAMES) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "dChoice";
+  button.dataset.frame = frame.id;
+  button.textContent = frame.label;
+  $("dFrames").append(button);
+}
+for (const color of PAGE_FRAME_COLORS) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "dSwatch";
+  button.dataset.frameColor = color.id;
+  button.style.backgroundColor = color.value;
+  button.setAttribute("aria-label", color.label);
+  button.title = color.label;
+  $("dFrameColors").append(button);
+}
+for (const sticker of PAGE_DECORATION_STICKERS) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "dChoice dSticker";
+  button.dataset.sticker = sticker.id;
+  button.textContent = sticker.symbol;
+  button.setAttribute("aria-label", `Agregar ${sticker.label}`);
+  $("dStickerChoices").append(button);
+}
+$("dClose").addEventListener("click", closeDecorations);
+decorationPanel.addEventListener("pointerdown", (event) => {
+  if (event.target === decorationPanel) closeDecorations();
+});
+decorationPanel.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || decorationBusy) return;
+  const win = app.wins.find((entry) => entry.id === decoratingId);
+  if (!win) return;
+  const settings = normalizeDecorations(win.decorations);
+  if (button.dataset.frame != null) return void saveDecorations({ ...settings, frame: button.dataset.frame });
+  if (button.dataset.frameColor != null)
+    return void saveDecorations({ ...settings, frameColor: button.dataset.frameColor });
+  if (button.dataset.sticker) {
+    const sticker = newPageSticker(button.dataset.sticker, settings.stickers.length);
+    return void saveDecorations({ ...settings, stickers: [...settings.stickers, sticker] });
+  }
+  if (button === $("dRemoveSticker") && settings.stickers.length)
+    return void saveDecorations({ ...settings, stickers: settings.stickers.slice(0, -1) });
+});
+addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !decorationPanel.hidden) closeDecorations();
+});
+let stickerDrag = null;
+const flatElement = $("flat");
+flatElement.addEventListener("pointerdown", (event) => {
+  const sticker = event.target instanceof Element ? event.target.closest(".page-sticker") : null;
+  if (!sticker || ui.modal || (event.pointerType === "mouse" && event.button !== 0)) return;
+  const page = sticker.closest(".page"), bounds = page.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  stickerDrag = {
+    sticker,
+    winId: sticker.dataset.winId,
+    index: Number(sticker.dataset.stickerIndex),
+    bounds,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    initialX: parseFloat(sticker.style.left),
+    initialY: parseFloat(sticker.style.top),
+    savedX: Number(sticker.dataset.x),
+    savedY: Number(sticker.dataset.y),
+    x: Number(sticker.dataset.x),
+    y: Number(sticker.dataset.y),
+    moved: false,
+  };
+  sticker.setPointerCapture(event.pointerId);
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+function moveSticker(event) {
+  const drag = stickerDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const width = drag.sticker.offsetWidth, height = drag.sticker.offsetHeight;
+  const minX = width / drag.bounds.width * 50, minY = height / drag.bounds.height * 50;
+  drag.x = clamp(drag.initialX + (event.clientX - drag.startX) / drag.bounds.width * 100, minX, 100 - minX);
+  drag.y = clamp(drag.initialY + (event.clientY - drag.startY) / drag.bounds.height * 100, minY, 100 - minY);
+  drag.moved ||= Math.abs(drag.x - drag.initialX) > 0.1 || Math.abs(drag.y - drag.initialY) > 0.1;
+  drag.sticker.style.left = `${drag.x}%`;
+  drag.sticker.style.top = `${drag.y}%`;
+}
+function endStickerDrag(event, save) {
+  const drag = stickerDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  if (save) moveSticker(event);
+  stickerDrag = null;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!save) {
+    drag.sticker.style.left = `${Math.min(96, Math.max(4, drag.savedX))}%`;
+    drag.sticker.style.top = `${Math.min(96, Math.max(4, drag.savedY))}%`;
+    return;
+  }
+  if (!drag.moved) return;
+  const win = app.wins.find((entry) => entry.id === drag.winId);
+  if (!win) return say("no se encontró la página que quieres decorar");
+  const settings = normalizeDecorations(win.decorations);
+  if (!settings.stickers[drag.index]) return say("no se encontró el sticker que quieres mover");
+  const stickers = settings.stickers.map((item, index) => index === drag.index
+    ? { ...item, x: Number(drag.x.toFixed(2)), y: Number(drag.y.toFixed(2)) }
+    : item);
+  void persistDecorations(win, { ...settings, stickers })
+    .catch((error) => say("no se pudo guardar la posición del sticker: " + (error.message || error)));
+}
+flatElement.addEventListener("pointermove", moveSticker, true);
+flatElement.addEventListener("pointerup", (event) => endStickerDrag(event, true), true);
+flatElement.addEventListener("pointercancel", (event) => endStickerDrag(event, false), true);
 function pickPictures() {
   const input = $("pics");
   input.value = "";
   input.onchange = () => { const files = [...(input.files || [])].filter((f) => f.type.startsWith("image/")); if (files.length) addPictures(files); };
+  input.click();
+}
+function pickMorePhotos(id) {
+  const win = app.wins.find((entry) => entry.id === id);
+  if (!win) return;
+  const input = $("morePics");
+  input.value = "";
+  input.onchange = () => {
+    const files = [...(input.files || [])].filter((file) => file.type.startsWith("image/"));
+    input.value = "";
+    if (!files.length) return;
+    const remaining = MAX_PHOTOS_PER_PAGE - photoList(win).length;
+    if (files.length > remaining) {
+      say(`no se pudo agregar: puedes seleccionar ${remaining} foto${remaining === 1 ? "" : "s"} más como máximo`);
+      return;
+    }
+    app.store.appendPhotos(win, files).then(() => {
+      whenIdle(() => setWins(app.wins, app.store, { jump: false }));
+      say(files.length === 1 ? "foto agregada." : "fotos agregadas.");
+    }).catch((error) => say("no se pudieron agregar las fotos: " + (error.message || error)));
+  };
   input.click();
 }
 // The add animation, over everything else. One at a time; a second win waits its turn.
@@ -617,7 +840,7 @@ $("cImportLocal").addEventListener("click", () => {
   void cloudAction("añadiendo recuerdos de este dispositivo…", async () => {
     const localWins = await personalStore.list();
     const count = await importWins(localWins, app.wins,
-      (win) => personalStore.blob(win),
+      (win, index) => personalStore.blob(win, index),
       (entry) => app.store.add(entry));
     await loadWins();
     $("cStatus").textContent = count
@@ -675,7 +898,7 @@ async function backup(note) {
   if (!app.wins.length) return note("aún no hay nada que copiar");
   note("reuniendo tus logros\u2026");
   try {
-    const data = await buildBackup(app.wins, (w) => app.store.blob(w), dataUrl);
+    const data = await buildBackup(app.wins, (w, index) => app.store.blob(w, index), dataUrl);
     const total = app.wins.length;
     const filename = `little-wins-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const dl = await Promise.race([downloads, wait(1500).then(() => null)]);
@@ -726,8 +949,7 @@ initZoom({
 });
 initStats(() => app.wins);
 initLook({
-  backup, restore, pickPictures, cloud: openCloudPanel,
-  write() { closeLook(); writeWin(); },
+  backup, restore, cloud: openCloudPanel,
   stats() { openStats(); },
   count: () => app.wins.length,
   kept: () => (app.store.kind === "files" ? "irán a la Papelera."
@@ -864,7 +1086,7 @@ async function lightUp() {
   };
   const st = await d.permissions.state().catch(() => ({}));
   await apply(st);
-  const ask = ["overlay"].filter((n) => st[n] === "prompt");   // one question; the hotkey and menu bar item are switched on under Aa
+  const ask = ["overlay"].filter((n) => st[n] === "prompt");   // one question; the hotkey and menu bar item are switched on under Ajustes
   if (ask.length) offer("poner el diario en mi escritorio", async () => {     // asked from a click, never on load
     hint.textContent = "";
     await apply(await d.permissions.request(ask).catch(() => ({})));

@@ -3,6 +3,7 @@
 import { $, tween, lerp, clamp, easeInOutCubic, easeOutBack, prefs, ui } from "./util.js";
 import { slotFor, patchCaption } from "./pages.js";
 import { whenIdle } from "./turn.js";
+import { normalizeDecorations, PAGE_FRAME_COLORS, photoList } from "./storage.js";
 
 const root = $("zoom"), dim = $("zDim"), card = $("zCard"), img = $("zImg"), note = $("zNote"), field = $("zField"),
       count = $("zCount"), del = $("zDel"), sure = $("zSure"), day = $("zDate");
@@ -22,30 +23,37 @@ function pose(q) {                      // q 1 = lying in its slot, 0 = held up 
   if (!z.shot) card.style.opacity = clamp((1 - q) / 0.25);
 }
 
-export function openZoom(id, text) {
+export function openZoom(id, text, photoIndex = 0) {
   if (Z || ui.modal) return;
-  whenIdle(() => start(id, text));
+  whenIdle(() => start(id, text, photoIndex));
 }
 
-function start(id, draft) {
+function start(id, draft, photoIndex) {
   const win = api.find(id), slot = slotFor(id);
   if (!win || !slot || Z || ui.modal) return;
-  const shot = win.kind === "screenshot" && !!win.image;
-  const src = slot.querySelector(shot ? ".print" : ".written");
+  const photos = photoList(win), photo = photos[photoIndex] || photos[0];
+  const decorations = normalizeDecorations(win.decorations);
+  const shot = win.kind === "screenshot" && !!photo;
+  const prints = [...slot.querySelectorAll(".print")];
+  const src = shot ? prints[photoIndex] || prints[0] : slot.querySelector(".written");
   if (!src) return;
   const r = src.getBoundingClientRect(), sw = src.offsetWidth, sh = src.offsetHeight;
   let W, H, s;
   if (shot) {
-    const pic = src.querySelector("img"), nw = win.width || pic.naturalWidth || sw, nh = win.height || pic.naturalHeight || sh;
+    const pic = src.querySelector("img"), nw = photo.width || pic.naturalWidth || sw, nh = photo.height || pic.naturalHeight || sh;
     const k = Math.min((innerWidth * 0.86) / nw, (innerHeight * 0.72) / nh, 1.6);
     s = (nw * k) / pic.offsetWidth;
     W = sw * s; H = sh * s;
     img.src = pic.src; img.hidden = false;
     card.style.padding = parseFloat(getComputedStyle(src).paddingLeft) * s + "px";
+    card.dataset.frame = decorations.frame;
+    card.style.setProperty("--frame-color", PAGE_FRAME_COLORS.find((color) => color.id === decorations.frameColor).value);
     note.prepend(field);
   } else {
     W = Math.min(innerWidth * 0.62, 560); H = Math.min(innerHeight * 0.46, 300); s = W / sw;
     img.hidden = true; card.style.padding = "";
+    delete card.dataset.frame;
+    card.style.removeProperty("--frame-color");
     card.append(field);
   }
   card.classList.toggle("text", !shot);
@@ -126,6 +134,9 @@ $("zYes").addEventListener("click", tear);
 $("flat").addEventListener("lwa-press", (e) => {
   const t = e.detail.target;
   if (!(t instanceof Element) || ui.modal) return;
+  if (t.closest(".add-photos")) return;
   const slot = t.closest(".slot[data-id]");
-  if (slot && t.closest(".print, .cap, .written")) openZoom(slot.dataset.id);
+  const print = t.closest(".print");
+  if (slot && (print || t.closest(".cap, .written")))
+    openZoom(slot.dataset.id, undefined, Number(print?.dataset.photoIndex) || 0);
 });

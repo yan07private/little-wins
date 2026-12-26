@@ -2,7 +2,7 @@
 // and writing, says where wins are kept, and then puts the diary on the desktop (or just opens it).
 import { $, prefs, deviceWord } from "./util.js";
 import { stamp } from "./book.js";
-import { coverButtons, fontButtons, markLook } from "./look.js";
+import { coverButtons, fontPicker, markLook } from "./look.js";
 
 const el = $("hello"), name = $("hName"), main = $("hMain"), skip = $("hSkip");
 let api = null, action = null;
@@ -11,7 +11,7 @@ export const greeting = () => !el.hidden;
 
 async function fill() {
   $("hCovers").replaceChildren(...(await coverButtons()));
-  $("hFonts").replaceChildren(...fontButtons(fill));
+  $("hFonts").replaceChildren(fontPicker(fill));
   markLook();
 }
 
