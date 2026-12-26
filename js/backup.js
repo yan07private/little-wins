@@ -15,16 +15,25 @@ export async function buildBackup(wins, blobOf, toDataUrl) {
 export async function restoreBackup(json, existing, add, fromDataUrl) {
   const data = JSON.parse(json);
   if (data?.app !== "little-wins-artifact" || !Array.isArray(data.wins)) throw new Error("eso no es una copia de Little Wins");
-  const key = async (kind, createdAt, text) => JSON.stringify([kind, createdAt, text]);
-  const seen = new Set();
-  for (const w of existing) seen.add(await key(w.kind, w.createdAt, w.text || ""));
+  return addMissing(data.wins, existing, add, (w) => w.image ? fromDataUrl(w.image) : null);
+}
+
+export async function importWins(wins, existing, blobOf, add) {
+  return addMissing(wins, existing, add, (w) => w.image ? blobOf(w) : null);
+}
+
+async function addMissing(wins, existing, add, blobFor) {
+  const key = (kind, createdAt, text) => JSON.stringify([kind, createdAt, text]);
+  const seen = new Set(existing.map((w) => key(w.kind, w.createdAt, w.text || "")));
   let n = 0;
-  for (const w of data.wins) {
+  for (const w of wins) {
     const kind = w.kind === "screenshot" ? "screenshot" : "note";
     const text = String(w.text || "").slice(0, 2000);
-    const id = await key(kind, w.createdAt, text);
+    const id = key(kind, w.createdAt, text);
     if (seen.has(id)) continue;
-    await add({ kind, text, blob: w.image ? fromDataUrl(w.image) : null, createdAt: w.createdAt });
+    const blob = await blobFor(w);
+    if (w.image && !blob) throw new Error("no se pudo leer una de las fotos");
+    await add({ kind, text, blob, createdAt: w.createdAt });
     seen.add(id);
     n++;
   }

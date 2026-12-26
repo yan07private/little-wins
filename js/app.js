@@ -9,9 +9,12 @@ import { land } from "./add.js";
 import { initLook, closeLook, coverHex } from "./look.js";
 import { hello, helloAction, greeting } from "./hello.js";
 import { initStats, openStats } from "./stats.js";
-import { buildBackup, restoreBackup } from "./backup.js";
+import { buildBackup, importWins, restoreBackup } from "./backup.js";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "./cloud-config.js";
+import { cloudStorage, connectSupabase, createDiary, createInvite, findDiary, joinDiary } from "./cloud.js";
 
 const bookEl = $("book"), hint = $("hint");
+const cloudPanel = $("cloud"), localStore = browserStorage();
 const OPTIONS = { frame: false, transparent: true, hasShadow: false, dragHeight: 0,
                   alwaysOnTop: false, minWidth: 200, minHeight: 200 };
 const DEFAULT_NAME = "Diario de aisha y sus recuerdos";
@@ -20,17 +23,32 @@ const app = {
   desktop: null,      // the desktop capability, only when its window API is there
   overlay: false,     // the transparent window over the work area is live
   win: null,          // our window, in screen points
-  store: browserStorage(),
+  store: localStore,
   wins: [],
+  diary: null,
 };
+let personalStore = localStore, cloudClient = null, cloudUser = null;
+let stopCloudChanges = null, winsLoad = 0;
+let appliedSessionUserId, sessionRun = 0, passwordRecovery = false, cloudBusy = false;
 
 // ---------------------------------------------------------------- the line under the shut book
-let hintTimer = 0;
+let hintTimer = 0, toastTimer = 0;
 function say(text, ms = 4000) {
   clearTimeout(hintTimer);
   hint.replaceChildren();
   hint.textContent = text;
   if (ms) hintTimer = setTimeout(() => { if (hint.textContent === text) hint.textContent = ""; }, ms);
+  const toast = $("toast");
+  clearTimeout(toastTimer);
+  const cloudError = text && text.startsWith("no se pudo");
+  if (text && (app.store.kind === "cloud" || (cloudError && SUPABASE_URL && SUPABASE_ANON_KEY))) {
+    toast.textContent = text;
+    toast.hidden = false;
+    if (ms) toastTimer = setTimeout(() => { if (toast.textContent === text) toast.hidden = true; }, ms);
+  } else {
+    toast.textContent = "";
+    toast.hidden = true;
+  }
 }
 function offer(label, action) {
   clearTimeout(hintTimer);
@@ -345,17 +363,302 @@ addEventListener("paste", (e) => {
 
 // ---------------------------------------------------------------- storage
 async function loadWins() {
-  try { app.wins = await app.store.list(); }
-  catch (err) { app.wins = []; say("no se pudieron leer tus logros: " + (err.message || err), 0); }
-  whenIdle(() => setWins(app.wins, app.store));
+  const store = app.store, load = ++winsLoad;
+  try {
+    const wins = await store.list();
+    if (load !== winsLoad || store !== app.store) return;
+    app.wins = wins;
+  } catch (err) {
+    if (load === winsLoad && store === app.store) say("no se pudieron leer tus logros: " + (err.message || err), 0);
+    return;
+  }
+  whenIdle(() => { if (load === winsLoad && store === app.store) setWins(app.wins, store); });
 }
+async function stopRealtime() {
+  if (!stopCloudChanges) return;
+  const stop = stopCloudChanges;
+  stopCloudChanges = null;
+  try { await stop(); }
+  catch (err) { say("no se pudo cerrar la sincronización: " + (err.message || err)); }
+}
+async function selectDiary(diary, expectedRun = null) {
+  const store = cloudStorage(cloudClient, diary.id);
+  const wins = await store.list();
+  if (expectedRun !== null && expectedRun !== sessionRun) return;
+  await stopRealtime();
+  if (expectedRun !== null && expectedRun !== sessionRun) return;
+  app.diary = diary;
+  app.store = store;
+  app.wins = wins;
+  const load = ++winsLoad;
+  whenIdle(() => { if (load === winsLoad && app.store === store) setWins(wins, store); });
+  stopCloudChanges = app.store.subscribe(() => { void loadWins(); });
+  renderCloudPanel();
+}
+async function applyCloudSession(session) {
+  if (!cloudClient) return;
+  const user = session?.user || null;
+  const userId = user?.id || null;
+  if (userId === appliedSessionUserId) return;
+  const run = ++sessionRun;
+  if (!user) {
+    await stopRealtime();
+    if (run !== sessionRun) return;
+    appliedSessionUserId = null;
+    cloudUser = null;
+    app.diary = null;
+    app.store = personalStore;
+    app.wins = [];
+    await loadWins();
+    renderCloudPanel();
+    return;
+  }
+  const diary = await findDiary(cloudClient, user.id);
+  if (run !== sessionRun) return;
+  if (diary) await selectDiary(diary, run);
+  else {
+    await stopRealtime();
+    if (run !== sessionRun) return;
+    app.diary = null;
+    app.store = personalStore;
+    app.wins = [];
+    await loadWins();
+  }
+  if (run !== sessionRun) return;
+  appliedSessionUserId = userId;
+  cloudUser = user;
+  renderCloudPanel();
+}
+async function ensureCloudClient() {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new Error("configura la URL y la clave pública en js/cloud-config.js");
+  }
+  if (cloudClient) return cloudClient;
+  cloudClient = await connectSupabase(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const { data, error } = cloudClient.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      passwordRecovery = true;
+      setTimeout(openCloudPanel, 0);
+    }
+    setTimeout(() => {
+      applyCloudSession(session).catch((err) => {
+        const message = "no se pudo actualizar el diario compartido: " + (err.message || err);
+        if (!cloudPanel.hidden) $("cStatus").textContent = message;
+        say(message, 0);
+      });
+    }, 0);
+  });
+  if (error) throw error;
+  return cloudClient;
+}
+function renderCloudPanel() {
+  const configured = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
+  $("cAuth").hidden = !configured || !cloudClient || (!!cloudUser && !passwordRecovery);
+  $("cSignInForm").hidden = passwordRecovery;
+  $("cAuthActions").hidden = passwordRecovery;
+  $("cRecovery").hidden = !passwordRecovery;
+  $("cAccount").hidden = !configured || !cloudClient || !cloudUser || passwordRecovery;
+  $("cNoDiary").hidden = !cloudUser || !!app.diary;
+  $("cHasDiary").hidden = !app.diary;
+  $("cAccountEmail").textContent = cloudUser?.email || "";
+  $("cDiaryName").textContent = app.diary?.name || "";
+  $("cIntro").textContent = !configured
+    ? "La sincronización necesita configurar un proyecto de Supabase. Consulta LEEME.md."
+    : "Cada persona usa su propia cuenta. Las entradas del diario compartido se sincronizan entre sus dispositivos.";
+  if (!configured) $("cStatus").textContent = "Falta configurar js/cloud-config.js y ejecutar supabase/setup.sql.";
+}
+function openCloudPanel() {
+  closeLook();
+  if (!cloudPanel.hidden) return;
+  ui.modal++;
+  cloudPanel.hidden = false;
+  $("cStatus").textContent = "";
+  $("cInviteWrap").hidden = true;
+  $("cCopyInvite").hidden = true;
+  renderCloudPanel();
+  if (SUPABASE_URL && SUPABASE_ANON_KEY) {
+    $("cStatus").textContent = "conectando…";
+    ensureCloudClient()
+      .then(async (client) => {
+        const { data, error } = await client.auth.getSession();
+        if (error) throw error;
+        await applyCloudSession(data.session);
+        renderCloudPanel();
+        if (!$("cStatus").textContent.startsWith("no se pudo")) $("cStatus").textContent = "";
+      })
+      .catch((err) => { $("cStatus").textContent = "no se pudo conectar: " + (err.message || err); });
+  }
+}
+function closeCloudPanel() {
+  if (cloudPanel.hidden) return;
+  cloudPanel.hidden = true;
+  ui.modal = Math.max(0, ui.modal - 1);
+}
+async function cloudAction(loading, action) {
+  if (cloudBusy) return;
+  cloudBusy = true;
+  cloudPanel.querySelectorAll("button, input").forEach((control) => {
+    if (control.id !== "cClose") control.disabled = true;
+  });
+  $("cStatus").textContent = loading;
+  try { await action(); }
+  catch (err) { $("cStatus").textContent = "no se pudo completar: " + (err.message || err); }
+  finally {
+    cloudBusy = false;
+    cloudPanel.querySelectorAll("button, input").forEach((control) => {
+      if (control.id !== "cClose") control.disabled = false;
+    });
+  }
+}
+async function restoreCloudSession() {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+  try {
+    const client = await ensureCloudClient();
+    const { data, error } = await client.auth.getSession();
+    if (error) throw error;
+    await applyCloudSession(data.session);
+  } catch (err) {
+    say("no se pudo iniciar la sincronización: " + (err.message || err), 0);
+  }
+}
+function inviteStatus(code) {
+  $("cInviteCode").textContent = code;
+  $("cInviteWrap").hidden = false;
+  $("cCopyInvite").hidden = false;
+}
+$("cClose").addEventListener("click", closeCloudPanel);
+cloudPanel.addEventListener("pointerdown", (event) => {
+  if (event.target === cloudPanel) closeCloudPanel();
+});
+addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !cloudPanel.hidden) closeCloudPanel();
+});
+$("cSignInForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  void cloudAction("iniciando sesión…", async () => {
+    const client = await ensureCloudClient();
+    const { data, error } = await client.auth.signInWithPassword({
+      email: $("cEmail").value.trim(),
+      password: $("cPassword").value,
+    });
+    if (error) throw error;
+    await applyCloudSession(data.session);
+    $("cPassword").value = "";
+    $("cStatus").textContent = app.diary ? "diario sincronizado." : "sesión iniciada; crea un diario o únete con un código.";
+  });
+});
+$("cSignUp").addEventListener("click", () => {
+  void cloudAction("creando cuenta…", async () => {
+    const client = await ensureCloudClient();
+    if (!$("cEmail").validity.valid || $("cPassword").value.length < 8) {
+      throw new Error("escribe un correo válido y una contraseña de al menos 8 caracteres");
+    }
+    const { data, error } = await client.auth.signUp({
+      email: $("cEmail").value.trim(),
+      password: $("cPassword").value,
+      options: { emailRedirectTo: location.href.split("#")[0] },
+    });
+    if (error) throw error;
+    $("cPassword").value = "";
+    if (data.session) {
+      await applyCloudSession(data.session);
+      $("cStatus").textContent = "cuenta creada.";
+    } else {
+      $("cStatus").textContent = "revisa tu correo para confirmar la cuenta y luego inicia sesión.";
+    }
+  });
+});
+$("cReset").addEventListener("click", () => {
+  void cloudAction("enviando enlace…", async () => {
+    const email = $("cEmail").value.trim();
+    if (!email) throw new Error("escribe tu correo primero");
+    const client = await ensureCloudClient();
+    const { error } = await client.auth.resetPasswordForEmail(email, {
+      redirectTo: location.href.split("#")[0],
+    });
+    if (error) throw error;
+    $("cStatus").textContent = "si el correo está registrado, llegará un enlace para restablecer la contraseña.";
+  });
+});
+$("cRecovery").addEventListener("submit", (event) => {
+  event.preventDefault();
+  void cloudAction("actualizando contraseña…", async () => {
+    const password = $("cNewPassword").value;
+    if (password.length < 8) throw new Error("usa una contraseña de al menos 8 caracteres");
+    const { error } = await (await ensureCloudClient()).auth.updateUser({ password });
+    if (error) throw error;
+    passwordRecovery = false;
+    $("cNewPassword").value = "";
+    renderCloudPanel();
+    $("cStatus").textContent = "contraseña actualizada.";
+  });
+});
+$("cCreateDiary").addEventListener("click", () => {
+  void cloudAction("creando el diario compartido…", async () => {
+    const client = await ensureCloudClient();
+    const id = await createDiary(client, prefs.get("name", DEFAULT_NAME));
+    await selectDiary({ id, name: prefs.get("name", DEFAULT_NAME) });
+    $("cStatus").textContent = "diario creado. Añade los recuerdos locales de este dispositivo y genera un código para invitar a la otra persona.";
+  });
+});
+$("cJoinForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  void cloudAction("uniéndote al diario…", async () => {
+    const client = await ensureCloudClient();
+    const id = await joinDiary(client, $("cJoinCode").value);
+    const diary = await findDiary(client, cloudUser.id);
+    if (!diary || diary.id !== id) throw new Error("no se pudo confirmar el diario compartido");
+    await selectDiary(diary);
+    $("cJoinCode").value = "";
+    $("cStatus").textContent = "ya están en el mismo diario.";
+  });
+});
+$("cImportLocal").addEventListener("click", () => {
+  void cloudAction("añadiendo recuerdos de este dispositivo…", async () => {
+    const localWins = await personalStore.list();
+    const count = await importWins(localWins, app.wins,
+      (win) => personalStore.blob(win),
+      (entry) => app.store.add(entry));
+    await loadWins();
+    $("cStatus").textContent = count
+      ? `se añadieron ${count} recuerdos; los originales siguen guardados en este dispositivo.`
+      : "no había recuerdos nuevos para añadir.";
+  });
+});
+$("cMakeInvite").addEventListener("click", () => {
+  void cloudAction("creando código…", async () => {
+    const code = await createInvite(await ensureCloudClient(), app.diary.id);
+    inviteStatus(code);
+    $("cStatus").textContent = "comparte este código con la otra persona; vence en siete días.";
+  });
+});
+$("cCopyInvite").addEventListener("click", () => {
+  void cloudAction("copiando código…", async () => {
+    if (!navigator.clipboard?.writeText) throw new Error("este navegador no permite copiar; selecciona el código y cópialo manualmente");
+    await navigator.clipboard.writeText($("cInviteCode").textContent);
+    $("cStatus").textContent = "código copiado.";
+  });
+});
+$("cSignOut").addEventListener("click", () => {
+  void cloudAction("cerrando sesión…", async () => {
+    const { error } = await (await ensureCloudClient()).auth.signOut();
+    if (error) throw error;
+    await applyCloudSession(null);
+    $("cStatus").textContent = "sesión cerrada; este dispositivo vuelve a su diario local.";
+  });
+});
 async function useFiles() {
   const files = fileStorage(app.desktop);
   try {
     await files.list();                               // proves the folder can be read before switching
-    const old = app.store;
+    const old = personalStore;
+    personalStore = files;
+    if (app.store !== old && app.store.kind === "cloud") {
+      if (old.kind === "browser") await migrate(old, files);
+      return;
+    }
     app.store = files;
-    if (old.kind === "browser") await migrate(old, files).catch(() => {});
+    if (old.kind === "browser") await migrate(old, files);
     await loadWins();
   } catch (err) { say("se sigue usando el almacenamiento de este navegador: " + (err.message || err)); }
 }
@@ -415,22 +718,29 @@ initZoom({
   },
   say,
   async remove(w) {
-    try { await app.store.remove(w); } catch (e) { return say("no se pudo quitar: " + (e.message || e)); }
+    try { await app.store.remove(w); }
+    catch (e) { await loadWins(); return say("no se pudo quitar: " + (e.message || e)); }
     app.wins = app.wins.filter((x) => x !== w);
     whenIdle(() => setWins(app.wins, app.store, { jump: false }));
   },
 });
 initStats(() => app.wins);
 initLook({
-  backup, restore, pickPictures,
+  backup, restore, pickPictures, cloud: openCloudPanel,
   write() { closeLook(); writeWin(); },
   stats() { openStats(); },
   count: () => app.wins.length,
-  kept: () => (app.store.kind === "files" ? "irán a la Papelera." : "no se puede deshacer; haz antes una copia si los quieres conservar."),
+  kept: () => (app.store.kind === "files" ? "irán a la Papelera."
+    : app.store.kind === "cloud" ? "se quitarán del diario compartido para ambos."
+      : "no se puede deshacer; haz antes una copia si los quieres conservar."),
   async clearAll() {
     const all = [...app.wins];
     let left = 0;
-    for (const w of all) { try { await app.store.remove(w); app.wins = app.wins.filter((x) => x !== w); } catch { left++; } }
+    for (const w of all) {
+      try { await app.store.remove(w); app.wins = app.wins.filter((x) => x !== w); }
+      catch { left++; }
+    }
+    if (left) await loadWins();
     prefs.set("example", prefs.get("example", null) || "cleared");     // an emptied diary stays empty
     prefs.set("draft", null);
     whenIdle(() => setWins(app.wins, app.store));
@@ -438,7 +748,8 @@ initLook({
   },
   folder: () => (app.store.reveal ? () => app.store.reveal().catch(() => {}) : null),
   where: () => (app.store.kind === "files" ? "tus logros son archivos en Documentos / Little Wins Artifact"
-    : `guardados solo en este ${deviceWord()}; haz una copia de vez en cuando`),
+    : app.store.kind === "cloud" ? "diario compartido: sincronizado con la nube"
+      : `guardados solo en este ${deviceWord()}; haz una copia de vez en cuando`),
   // The hotkey and the menu bar item each need their own permission, so they are asked for one at a time, when wanted.
   async desk() {
     const d = app.desktop;
@@ -548,7 +859,7 @@ async function lightUp() {
   d.app.dock.setIcon(icon()).catch(() => {});
   const apply = async (st) => {
     if (st.overlay === "granted" && !app.overlay) await startOverlay().catch((e) => say("ventana flotante: " + e.message));
-    if (st["full-access"] === "granted" && app.store.kind !== "files") await useFiles();
+    if (st["full-access"] === "granted" && personalStore.kind !== "files") await useFiles();
     await extras(st).catch(() => {});
   };
   const st = await d.permissions.state().catch(() => ({}));
@@ -581,8 +892,9 @@ settle();
 // test hook: hold the motion at any point, and look at state
 window.__lwa = { app, book, pages, writeWin, ui, turn: turnDebug, pose(v) { book.state = v >= 1 ? "open" : v > 0 ? "moving" : "shut"; bookEl.classList.toggle("busy", v > 0); book.t = v; draw(); } };
 await loadWins();
+await restoreCloudSession();
 const exampleId = prefs.get("example", null), example = app.wins.find((w) => w.id === exampleId);
-if (example && example.kind === "screenshot" && example.image && prefs.get("exampleArtVersion", 0) < 1) {
+if (app.store.kind !== "cloud" && example && example.kind === "screenshot" && example.image && prefs.get("exampleArtVersion", 0) < 1) {
   try {
     const blob = await (await fetch("art/example.png")).blob();
     await app.store.replaceImage(example, blob);
@@ -591,7 +903,7 @@ if (example && example.kind === "screenshot" && example.image && prefs.get("exam
   } catch (e) { say("no se pudo actualizar la imagen de ejemplo: " + (e.message || e)); }
 }
 // An empty diary gets one example win taped in, once, so it is clear what goes here. It can be removed like any other.
-if (!app.wins.length && !prefs.get("example", null)) {
+if (app.store.kind !== "cloud" && !app.wins.length && !prefs.get("example", null)) {
   try {
     const blob = await (await fetch("art/example.png")).blob();
     const w = await app.store.add({ kind: "screenshot", text: "esto me alegró la semana", blob });

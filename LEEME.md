@@ -12,8 +12,22 @@ El diario se puede instalar como una aplicación web (PWA), pero primero hay que
 2. En Android, abre el menú de Chrome y elige **Instalar aplicación** o **Añadir a pantalla principal**.
 3. En iPhone, abre el sitio en Safari, toca **Compartir** y elige **Añadir a pantalla de inicio**.
 
-Los recuerdos se guardan en el almacenamiento del navegador de ese celular, no en la nube. Para pasarlos desde otro dispositivo, usa «Aa» > **hacer copia** y luego **restaurar**. Conserva una copia de respaldo.
+Por defecto, los recuerdos se guardan solo en el navegador de ese dispositivo. Para compartir un diario entre dos personas, configura Supabase como se explica abajo; mientras no esté configurado, usa «Aa» > **hacer copia** y luego **restaurar** para pasarlos manualmente.
 En pantallas pequeñas, los cuadros de animación del libro se reducen en memoria y las fotos de las páginas se cargan bajo demanda; los archivos de tus fotos no se modifican.
+
+## Compartir y sincronizar entre dos personas
+
+La sincronización usa un proyecto de Supabase. Cada persona tiene su propia cuenta; un código de invitación une ambas cuentas al mismo diario. El diario admite dos integrantes y los cambios compartidos requieren conexión a internet.
+
+1. Crea un proyecto en [Supabase](https://supabase.com/).
+2. En el **SQL Editor** del proyecto, ejecuta una vez el contenido de `supabase/setup.sql`. Esto crea las tablas, reglas de acceso privado, imágenes y funciones de invitación.
+3. En los ajustes de API del proyecto, copia la **Project URL** y la clave pública **anon/publishable** en `js/cloud-config.js`. No pongas una clave `service_role` en el sitio.
+4. En **Authentication > URL Configuration**, configura como `Site URL` la dirección HTTPS publicada de este diario y añádela a `Redirect URLs`.
+5. Publica de nuevo la carpeta. En cada teléfono, abre la misma dirección e instala la PWA desde Safari (iPhone) o Chrome (Android).
+6. En «Aa» > **sincronizar entre dispositivos**, la primera persona crea una cuenta, confirma el correo si se lo pide, inicia sesión y crea el diario. Luego genera un código de un solo uso (vence en siete días) y se lo comparte a la otra persona.
+7. La segunda persona crea su propia cuenta, inicia sesión y escribe el código para unirse. En cada teléfono, pulsa **añadir recuerdos de este dispositivo** para copiar al diario compartido los recuerdos que ya estaban guardados allí. Esta copia no borra los originales locales.
+
+El almacenamiento compartido es privado y las políticas de la base de datos limitan el acceso a los integrantes del diario. La clave pública del cliente no sustituye esas políticas: conserva `supabase/setup.sql` y no publiques nunca una clave `service_role`. «Hacer copia» y «restaurar» siguen disponibles como respaldo. Cuando no haya conexión, las entradas compartidas no se pueden guardar; los recuerdos locales anteriores no se sincronizan automáticamente.
 
 ## Dónde está cada cosa
 | Archivo | Contenido |
@@ -27,6 +41,7 @@ En pantallas pequeñas, los cuadros de animación del libro se reducen en memori
 | `js/stats.js` | Estadísticas del diario («Aa» > ver estadísticas) |
 | `js/zoom.js` | Vista ampliada de un logro |
 | `js/storage.js` | Guardado |
+| `js/cloud.js`, `js/cloud-config.js`, `supabase/setup.sql` | Sincronización privada con Supabase entre dos cuentas |
 | `js/book.js`, `js/turn.js` | Libro y paso de página |
 | `art/` | Imágenes del libro y diseños vectoriales originales de las tapas roja y rosa |
 
